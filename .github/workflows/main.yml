@@ -1,0 +1,47 @@
+name: Build mod from zip
+
+# Works with ANY zip that contains a Gradle project (build.gradle / build.gradle.kts):
+# put the .zip in the repo root, push, and the jar appears in Actions -> Artifacts.
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Unpack the zip and find the project root
+        run: |
+          set -e
+          ZIP=$(ls -1 *.zip | head -n1)
+          echo "Using $ZIP"
+          rm -rf _build && mkdir _build
+          unzip -q "$ZIP" -d _build
+          GRADLE_FILE=$(find _build -maxdepth 3 \( -name build.gradle -o -name build.gradle.kts \) | head -n1)
+          ROOT=$(dirname "$GRADLE_FILE")
+          echo "Project root: $ROOT"
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      - name: Build
+        working-directory: ${{ env.ROOT }}
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew && ./gradlew build --no-daemon; else gradle build --no-daemon; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod-jar
+          path: |
+            ${{ env.ROOT }}/build/libs/*.jar
+            !${{ env.ROOT }}/build/libs/*-sources.jar
